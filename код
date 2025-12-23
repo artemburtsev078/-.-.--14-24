@@ -1,0 +1,176 @@
+#include <iostream>
+#include <vector>
+#include <stdexcept>
+#include <iomanip>
+
+// Скользящее среднее по последним window_size значениям
+double moving_average(const std::vector<double>& data, std::size_t window_size) {
+    if (data.size() < window_size || window_size == 0) {
+        throw std::runtime_error("Недостаточно данных для расчёта скользящего среднего.");
+    }
+    double sum = 0.0;
+    for (std::size_t i = data.size() - window_size; i < data.size(); ++i) {
+        sum += data[i];
+    }
+    return sum / static_cast<double>(window_size);
+}
+
+// Прогноз на horizon шагов вперёд
+std::vector<double> forecast_revenue(
+    const std::vector<double>& history,
+    std::size_t window_size,
+    std::size_t horizon
+) {
+    if (history.size() < window_size) {
+        throw std::runtime_error("Исторический ряд слишком короткий для заданного окна.");
+    }
+    std::vector<double> result = history;
+    for (std::size_t i = 0; i < horizon; ++i) {
+        double next = moving_average(result, window_size);
+        result.push_back(next);
+    }
+    return std::vector<double>(result.end() - static_cast<long>(horizon), result.end());
+}
+
+void print_series(const std::vector<double>& data, const std::string& title) {
+    std::cout << title << "\n";
+    std::cout << std::fixed << std::setprecision(2);
+    for (std::size_t i = 0; i < data.size(); ++i) {
+        std::cout << "Период " << (i + 1) << ": " << data[i] << "\n";
+    }
+    std::cout << "\n";
+}
+
+// Универсальный ввод положительного size_t с повтором
+std::size_t read_size_t(const std::string& prompt) {
+    std::size_t value;
+    while (true) {
+        std::cout << prompt;
+        if (std::cin >> value && value > 0) {
+            return value;
+        }
+        std::cin.clear();
+        std::cin.ignore(10000, '\n');
+        std::cout << "Ошибка исходных данных, повторите ввод\n";
+    }
+}
+
+// Режим автоматического тестирования (3.3)
+void auto_tests() {
+    std::cout << "\n=== РЕЖИМ АВТОМАТИЧЕСКОГО ТЕСТИРОВАНИЯ ===\n";
+
+    // Тест 1: history={1,2,3}, window=2, horizon=1 → прогноз {2.5}
+    {
+        std::vector<double> history = {1.0, 2.0, 3.0};
+        std::size_t window = 2;
+        std::size_t horizon = 1;
+        std::cout << "Тест 1: history={1,2,3}, window=2, horizon=1\n";
+        try {
+            auto forecast = forecast_revenue(history, window, horizon);
+            print_series(forecast, "Результат прогноза (ожидается {2.5}):");
+            std::cout << "Ожидание: корректный вывод.\n\n";
+        } catch (const std::exception& ex) {
+            std::cout << "Тест 1 не пройден: " << ex.what() << "\n\n";
+        }
+    }
+
+    // Тест 2: window=0 → исключение std::runtime_error
+    {
+        std::vector<double> history = {1.0, 2.0, 3.0};
+        std::size_t window = 0;
+        std::size_t horizon = 1;
+        std::cout << "Тест 2: history={1,2,3}, window=0, horizon=1\n";
+        try {
+            auto forecast = forecast_revenue(history, window, horizon);
+            print_series(forecast, "Результат прогноза:");
+            std::cout << "Ожидалось исключение, но оно не было выброшено.\n\n";
+        } catch (const std::runtime_error& ex) {
+            std::cout << "Ожидаемое исключение std::runtime_error: " << ex.what() << "\n\n";
+        } catch (const std::exception& ex) {
+            std::cout << "Другое исключение: " << ex.what() << "\n\n";
+        }
+    }
+
+    // Тест 3: history слишком короткий
+    {
+        std::vector<double> history = {10.0};
+        std::size_t window = 2;
+        std::size_t horizon = 1;
+        std::cout << "Тест 3: history={10}, window=2, horizon=1\n";
+        try {
+            auto forecast = forecast_revenue(history, window, horizon);
+            print_series(forecast, "Результат прогноза:");
+            std::cout << "Ожидалось исключение, но оно не было выброшено.\n\n";
+        } catch (const std::runtime_error& ex) {
+            std::cout << "Ожидаемое исключение std::runtime_error: " << ex.what() << "\n\n";
+        } catch (const std::exception& ex) {
+            std::cout << "Другое исключение: " << ex.what() << "\n\n";
+        }
+    }
+
+    std::cout << "Все 3 теста выполнены (см. скриншоты).\n\n";
+}
+
+// Основной режим работы (пункт меню 1)
+void run_user_mode() {
+    std::size_t n = read_size_t("Введите количество периодов: ");
+
+    std::vector<double> history(n);
+    std::cout << "Введите значения выручки по периодам:\n";
+    for (std::size_t i = 0; i < n; ++i) {
+        while (true) {
+            std::cout << "Период " << (i + 1) << ": ";
+            double value;
+            if (std::cin >> value) {
+                history[i] = value;
+                break;
+            }
+            std::cin.clear();
+            std::cin.ignore(10000, '\n');
+            std::cout << "Ошибка исходных данных, повторите ввод\n";
+        }
+    }
+
+    std::size_t window_size = read_size_t("Введите размер окна скользящего среднего: ");
+    std::size_t horizon     = read_size_t("Введите горизонт прогноза (количество будущих периодов): ");
+
+    try {
+        auto forecast = forecast_revenue(history, window_size, horizon);
+        print_series(history,  "Исходные данные (выручка):");
+        print_series(forecast, "Прогноз выручки:");
+    } catch (const std::exception& ex) {
+        std::cout << "Ошибка: " << ex.what() << "\n";
+    }
+}
+
+// Главное меню (структура выбора 1/2/3)
+int main() {
+    while (true) {
+        std::cout << "\n=== СИСТЕМА ПРОГНОЗИРОВАНИЯ ВЫРУЧКИ ===\n";
+        std::cout << "1. Ввод данных и прогноз\n";
+        std::cout << "2. Автоматическое тестирование\n";
+        std::cout << "3. Выход\n";
+        std::cout << "Выберите действие: ";
+
+        int choice;
+        if (!(std::cin >> choice)) {
+            std::cin.clear();
+            std::cin.ignore(10000, '\n');
+            std::cout << "Ошибка исходных данных, повторите ввод\n";
+            continue;
+        }
+
+        if (choice == 1) {
+            run_user_mode();
+        } else if (choice == 2) {
+            auto_tests();
+        } else if (choice == 3) {
+            std::cout << "Программа завершена.\n";
+            break;
+        } else {
+            std::cout << "Ошибка исходных данных, повторите ввод\n";
+        }
+    }
+
+    return 0;
+}
